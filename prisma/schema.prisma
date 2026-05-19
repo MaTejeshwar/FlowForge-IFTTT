@@ -1,0 +1,172 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// SaaS Admin / Academy Admin
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  password  String
+  name      String?
+  workflows Workflow[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+// Academy Student
+model Student {
+  id              String           @id @default(cuid())
+  email           String           @unique
+  name            String
+  enrollments     Enrollment[]
+  quizSubmissions QuizSubmission[]
+  attendance      Attendance[]
+  badges          Badge[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+// Academy Course
+model Course {
+  id          String       @id @default(cuid())
+  title       String
+  description String?
+  enrollments Enrollment[]
+  modules     Module[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+// Enrollment relation
+model Enrollment {
+  id         String   @id @default(cuid())
+  studentId  String
+  courseId   String
+  enrolledAt DateTime @default(now())
+  completed  Boolean  @default(false)
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, courseId])
+}
+
+// Course Modules (can be unlocked)
+model Module {
+  id          String   @id @default(cuid())
+  courseId    String
+  title       String
+  content     String?
+  isLocked    Boolean  @default(true)
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Student Quiz Submissions
+model QuizSubmission {
+  id          String   @id @default(cuid())
+  studentId   String
+  quizTitle   String
+  score       Float    // percentage, e.g., 95.0
+  submittedAt DateTime @default(now())
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// Student Attendance
+model Attendance {
+  id        String   @id @default(cuid())
+  studentId String
+  date      DateTime @default(now())
+  status    String   // PRESENT, ABSENT, LATE
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// Student Badges / Rewards
+model Badge {
+  id          String   @id @default(cuid())
+  studentId   String
+  title       String
+  description String?
+  awardedAt   DateTime @default(now())
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// Automation Workflow
+model Workflow {
+  id          String        @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  isActive    Boolean       @default(true)
+  nodes       String        // React Flow nodes (stored as JSON string)
+  edges       String        // React Flow edges (stored as JSON string)
+  
+  // Relations representing logical nodes
+  trigger     Trigger?
+  conditions  Condition[]
+  actions     Action[]
+  runs        WorkflowRun[]
+  
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+// Workflow Trigger configuration
+model Trigger {
+  id         String   @id @default(cuid())
+  workflowId String   @unique
+  type       String   // QUIZ_SUBMITTED, STUDENT_ENROLLED, ASSIGNMENT_COMPLETED, PAYMENT_SUCCESSFUL
+  config     String   // Trigger configurations (stored as JSON string)
+  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+}
+
+// Workflow Conditions configuration
+model Condition {
+  id         String   @id @default(cuid())
+  workflowId String
+  field      String   // score, courseId, attendanceRate
+  operator   String   // GREATER_THAN, LESS_THAN, EQUALS, CONTAINS
+  value      String   // comparison value
+  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+}
+
+// Workflow Actions configuration
+model Action {
+  id         String   @id @default(cuid())
+  workflowId String
+  type       String   // SEND_EMAIL, UNLOCK_MODULE, SEND_NOTIFICATION, GENERATE_CERTIFICATE, ADD_BADGE
+  config     String   // Action configuration (stored as JSON string, e.g. email template, module ID)
+  order      Int      @default(0)
+  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+}
+
+// Workflow Runs (Executions)
+model WorkflowRun {
+  id             String    @id @default(cuid())
+  workflowId     String
+  status         String    // SUCCESS, FAILED, RUNNING
+  triggerPayload String    // JSON string representing what triggered the run
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+  error          String?
+  workflow       Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  logs           Log[]
+}
+
+// Execution Logs
+model Log {
+  id          String      @id @default(cuid())
+  runId       String
+  level       String      // INFO, WARNING, ERROR
+  message     String
+  timestamp   DateTime    @default(now())
+  workflowRun WorkflowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+}
